@@ -193,10 +193,11 @@ function render(){
     m.innerHTML=`<div class="rowh">${l.length} ${l.length===1?"result":"results"}</div>`+(l.length?gridHtml(l,mode+q+[...f.g]+[...f.f]+f.m+f.s):`<div class="empty">Nothing matches. Try other words or clear some filters.</div>`);return;
   }
   lk="";m.className="";
+  if(!items.length){m.innerHTML=`<div class="empty">Loading titles…</div>`;return}
   const h=items[0];
   m.innerHTML=`<section class="hero" style="background:${grad(hue(h[0]))}"><i aria-hidden="true">${h[0][0]}</i><div class="hi"><h1>${h[0]}</h1><p>${h[2].join(", ")}</p><button class="btn pri" data-t="${h[0]}">${mode==="anime"?"Play":"Read"}</button><button class="btn" data-t="${h[0]}">More info</button></div></section>`
   +`<div class="rowh">${mode==="anime"?"All anime":"Popular"}</div><div class="rail">${items.map((i,k)=>poster(i,k,mode!=="anime")).join("")}</div>`
-  +genres().map(x=>{const l=items.filter(i=>i[2].includes(x));return l.length<2?"":`<div class="rowh">${x}</div><div class="rail">${l.map(poster).join("")}</div>`}).join("");
+  +genres().map(x=>{const l=items.filter(i=>i[2].includes(x));return l.length<2?"":`<div class="rowh">${x}</div><div class="rail">${l.map(poster).join("")}</div>`}).join("")+((tab==="manhwa"&&MANGADEX_PROXY)||(tab==="anime"&&ANILIST)?`<div style="text-align:center;margin:26px 0"><button class="b2" id="lm">Load more titles</button></div>`:"");
 }
 function setTab(t){
   tab=t;if(t!=="list")mode=t;f={g:new Set(),f:new Set(),m:false,s:"az"};$("q").value="";
@@ -306,7 +307,7 @@ async function reader(k){
   if(md){const h=await chapMd(k);if(n===k)$("col").innerHTML=h}
 }
 const close=()=>{$("ov").classList.remove("on");stop();try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}};
-$("main").onclick=e=>{const c=e.target.closest("[data-t]");if(c)openT(c.dataset.t)};
+$("main").onclick=e=>{if(e.target.id==="lm"){e.target.textContent="Loading…";tab==="manhwa"?loadMD():loadAL();return}const c=e.target.closest("[data-t]");if(c)openT(c.dataset.t)};
 $("main").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){const c=e.target.closest(".p");if(c){e.preventDefault();openT(c.dataset.t)}}};
 $("ov").onclick=e=>{
   const id=e.target.id;
@@ -393,7 +394,7 @@ updAv();
 document.onfullscreenchange=()=>{const v=$("vp");if(v&&!document.fullscreenElement)v.classList.remove("fs")};
 document.onkeydown=e=>{if(e.key==="Escape"){if($("md").classList.contains("on")){$("md").classList.remove("on");return}if($("vp")&&$("vp").classList.contains("fs")){fs();return}$("rd").classList.contains("on")?$("rd").classList.remove("on"):close()}};
 ["anime","manhwa","list"].forEach(k=>$("t-"+k).onclick=()=>setTab(k));
-$("q").oninput=render;
+$("q").oninput=()=>{render();clearTimeout(st);st=setTimeout(()=>{const q=$("q").value.trim();if(q.length<2)return;if(tab==="manhwa"&&MANGADEX_PROXY)mdSearch(q);if(tab==="anime"&&ANILIST)alSearch(q)},500)};
 $("ov").oninput=e=>{if(e.target.id==="sk"){seek(e.target.value/1000*total)}};
 // ===== MANGADEX (optional) =====
 // Titles, tags/genres, covers and chapters come from the official MangaDex API (https://api.mangadex.org).
@@ -404,20 +405,30 @@ const MDQ="&contentRating[]=safe&contentRating[]=suggestive";
 const mdGet=p=>fetch(MANGADEX_PROXY+"?u="+encodeURIComponent(p)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 const mdImg=u=>MANGADEX_PROXY+"?img="+encodeURIComponent(u);
 const coverArt=i=>i[3]&&i[3].cover?`<img src="${esc(i[3].src==="anilist"?i[3].cover:mdImg(i[3].cover))}" alt="" loading="lazy">`:art(i[0]);
-async function loadMD(){
-  try{
-    const j=await mdGet("/manga?limit=24&originalLanguage[]=ko&availableTranslatedLanguage[]=en&hasAvailableChapters=true&includes[]=cover_art&order[followedCount]=desc"+MDQ);
-    DATA.manhwa=DATA.manhwa.filter(i=>i[3]);const have=new Set(DATA.manhwa.map(i=>i[0]));
-    j.data.forEach(m=>{
-      const a=m.attributes,t=a.title.en||Object.values(a.title)[0];if(!t||have.has(t))return;
-      const nm=g=>a.tags.filter(x=>x.attributes.group===g).map(x=>x.attributes.name.en);
-      const tags=[...new Set([...nm("genre"),...nm("theme")])].slice(0,5);
-      const cv=m.relationships.find(r=>r.type==="cover_art"),fn=cv&&cv.attributes&&cv.attributes.fileName;
-      DATA.manhwa.push([t,"Webtoon",tags.length?tags:["Webtoon"],{src:"mangadex",id:m.id,desc:(a.description.en||"").replace(/\s+/g," "),cover:fn?`https://uploads.mangadex.org/covers/${m.id}/${fn}.256.jpg`:""}]);
-    });
-    if(tab==="manhwa")buildFilters();render();
-  }catch(e){}
+let mdOff=0,mdBusy=false,mdClean=false,alPage=1,alBusy=false,st=null;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function mdReadable(id){try{const j=await mdGet(`/manga/${id}/feed?translatedLanguage[]=en&limit=1&includeExternalUrl=0`+MDQ);return j.total>0}catch(e){return false}}
+async function mdIngest(j){
+  const have=new Set(DATA.manhwa.map(i=>i[0]));let k=0;
+  for(const m of j.data){
+    const a=m.attributes,t=a.title.en||Object.values(a.title)[0];if(!t||have.has(t))continue;
+    if(!await mdReadable(m.id)){await sleep(220);continue}
+    if(!mdClean){DATA.manhwa=DATA.manhwa.filter(i=>i[3]);mdClean=true}
+    const nm=g=>a.tags.filter(x=>x.attributes.group===g).map(x=>x.attributes.name.en);
+    const tags=[...new Set([...nm("genre"),...nm("theme")])].slice(0,5);
+    const cv=m.relationships.find(r=>r.type==="cover_art"),fn=cv&&cv.attributes&&cv.attributes.fileName;
+    DATA.manhwa.push([t,"Webtoon",tags.length?tags:["Webtoon"],{src:"mangadex",id:m.id,desc:(a.description.en||"").replace(/\s+/g," "),cover:fn?`https://uploads.mangadex.org/covers/${m.id}/${fn}.256.jpg`:""}]);
+    have.add(t);if(++k%4===0&&tab==="manhwa")render();
+    await sleep(220);
+  }
+  if(tab==="manhwa"){buildFilters();render()}
 }
+async function loadMD(){
+  if(mdBusy)return;mdBusy=true;
+  try{const j=await mdGet(`/manga?limit=40&offset=${mdOff}&originalLanguage[]=ko&availableTranslatedLanguage[]=en&hasAvailableChapters=true&includes[]=cover_art&order[followedCount]=desc`+MDQ);mdOff+=40;await mdIngest(j)}catch(e){}
+  mdBusy=false;
+}
+async function mdSearch(q){try{await mdIngest(await mdGet(`/manga?title=${encodeURIComponent(q)}&limit=20&originalLanguage[]=ko&availableTranslatedLanguage[]=en&hasAvailableChapters=true&includes[]=cover_art`+MDQ))}catch(e){}}
 async function mdChapters(c){
   const m=c[3];if(!m||m.ch)return;
   try{
@@ -439,22 +450,24 @@ async function chapMd(k){
 // Titles, descriptions, genres, tags and covers come from the AniList API (https://graphql.anilist.co).
 // Free for non-commercial use. AniList allows browser requests, so no proxy is needed. Set to false to turn it off.
 const ANILIST=true;
-async function loadAL(){
-  try{
-    const q="query{Page(page:1,perPage:30){media(type:ANIME,sort:POPULARITY_DESC,isAdult:false,format_in:[TV,MOVIE]){id format episodes description(asHtml:false) genres title{english romaji} coverImage{large} tags{name rank isMediaSpoiler}}}}";
-    const r=await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({query:q})});
-    if(!r.ok)throw new Error(r.status);
-    const j=await r.json(),have=new Set(DATA.anime.map(i=>i[0]));
-    j.data.Page.media.forEach(m=>{
-      const t=m.title.english||m.title.romaji;if(!t||have.has(t))return;
-      const tg=(m.tags||[]).filter(x=>!x.isMediaSpoiler&&x.rank>=60).sort((a,b)=>b.rank-a.rank).map(x=>x.name);
-      const tags=[...new Set([...(m.genres||[]),...tg])].slice(0,5);
-      const d=(m.description||"").replace(/~!.*?!~/gs,"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
-      DATA.anime.push([t,m.format==="MOVIE"?"Film":"Series",tags.length?tags:["Anime"],{src:"anilist",id:m.id,desc:d,cover:m.coverImage.large,eps:m.format==="MOVIE"?0:(m.episodes||0)}]);
-    });
-    if(tab==="anime")buildFilters();render();
-  }catch(e){}
+async function alFetch(p,pp,search){
+  const q=`query($p:Int,$pp:Int,$s:String){Page(page:$p,perPage:$pp){media(type:ANIME,isAdult:false,format_in:[TV,MOVIE],search:$s,sort:${search?"SEARCH_MATCH":"POPULARITY_DESC"}){id format episodes description(asHtml:false) genres title{english romaji} coverImage{large} tags{name rank isMediaSpoiler}}}}`;
+  const r=await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({query:q,variables:{p,pp,s:search||null}})});
+  if(!r.ok)throw new Error(r.status);return (await r.json()).data.Page.media;
 }
+function alIngest(list){
+  const have=new Set(DATA.anime.map(i=>i[0]));
+  list.forEach(m=>{
+    const t=m.title.english||m.title.romaji;if(!t||have.has(t))return;have.add(t);
+    const tg=(m.tags||[]).filter(x=>!x.isMediaSpoiler&&x.rank>=60).sort((a,b)=>b.rank-a.rank).map(x=>x.name);
+    const tags=[...new Set([...(m.genres||[]),...tg])].slice(0,5);
+    const d=(m.description||"").replace(/~!.*?!~/gs,"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+    DATA.anime.push([t,m.format==="MOVIE"?"Film":"Series",tags.length?tags:["Anime"],{src:"anilist",id:m.id,desc:d,cover:m.coverImage.large,eps:m.format==="MOVIE"?0:(m.episodes||0)}]);
+  });
+  if(tab==="anime"){buildFilters();render()}
+}
+async function loadAL(){if(alBusy)return;alBusy=true;try{alIngest(await alFetch(alPage,50));alPage++}catch(e){}alBusy=false}
+async function alSearch(q){try{alIngest(await alFetch(1,25,q))}catch(e){}}
 // ===== END ANILIST =====
 setTab("anime");
 if(MANGADEX_PROXY)loadMD();
