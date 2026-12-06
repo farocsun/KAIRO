@@ -362,6 +362,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches(".cf input"))e.target.nextElementSibling.click()});
 const SEC=[["Account",()=>`<div class="prow">${av(44)}<div><b>${esc(prof.name)}</b><div class="mute">${esc(prof.bio)||"No description yet"}</div></div></div><p class="mute">You're using Kairo on this device. Google sync isn't set up yet, so your list, profile and comments stay in this browser.</p><button class="b2" data-a="prof">Edit profile</button>`],
 ["Manage account",()=>`<p class="mute">These only affect this device. Tap twice to confirm.</p><button class="b2 dng" data-a="clr-list">Clear My List</button><button class="b2 dng" data-a="clr-cm">Delete my comments</button><button class="b2 dng" data-a="clr-prof">Reset profile</button><button class="b2 dng" data-a="clr-all">Delete all my data</button>`],
+["MangaDex",()=>`<p class="mute">Paste your Worker link to load real webtoons, covers and chapters from MangaDex. Leave it empty to use the sample titles.</p><label class="fl2" style="padding:6px 0">Worker link<input id="px" placeholder="https://your-worker.workers.dev" value="${esc(MANGADEX_PROXY)}" autocapitalize="off" autocomplete="off"></label><button class="b2" data-a="px-save">Save and reload</button><button class="b2" data-a="px-clear">Remove</button>`],
 ["Support",()=>`<details><summary>How do I save a title?</summary><p class="mute">Open it and tap + My List. Find it later under the My List tab.</p></details><details><summary>Why are episodes placeholders?</summary><p class="mute">This is a preview. Real videos and chapters haven't been connected yet.</p></details><details><summary>Where is my data stored?</summary><p class="mute">In this browser on this device: your list, profile, comments and player choices.</p></details><p><a class="b2" href="mailto:support@example.com?subject=Kairo%20support">Email support</a></p>`]];
 const setHtml=()=>`<div class="mh"><h2>Settings</h2><button class="cx" data-a="close" aria-label="Close">&times;</button></div>`+SEC.map(([t,f])=>`<button class="srow" data-a="tg">${t}<span>&rsaquo;</span></button><div class="sp" hidden>${f()}</div>`).join("");
 const profHtml=()=>{tmpPic=prof.pic;return `<div class="mh"><h2>Profile</h2><button class="cx" data-a="close" aria-label="Close">&times;</button></div><div class="pe"><span id="pav">${av(84,tmpPic)}</span><div><button class="b2" data-a="pic">Change photo</button><button class="b2" data-a="nopic">Remove</button></div><input type="file" id="pf" accept="image/*" hidden></div><label class="fl2">Name<input id="pn" maxlength="24" value="${esc(prof.name)}"></label><label class="fl2">Description<textarea id="pd" maxlength="120" rows="3" placeholder="Tell people about yourself">${esc(prof.bio)}</textarea></label><div style="padding:14px 16px"><button class="b1" data-a="save" style="width:100%">Save</button></div>`};
@@ -376,6 +377,8 @@ $("md").onclick=e=>{
   if(act==="pic")$("pf").click();
   if(act==="nopic"){tmpPic="";$("pav").innerHTML=av(84,"")}
   if(act==="save"){prof.name=$("pn").value.trim()||"Guest";prof.bio=$("pd").value.trim();prof.pic=tmpPic;sv("kairo-profile",prof);updAv();refreshCm();$("md").classList.remove("on")}
+  if(act==="px-save"){try{localStorage.setItem("kairo-proxy",$("px").value.trim().replace(/\/+$/,""))}catch(x){}location.reload();return}
+  if(act==="px-clear"){try{localStorage.removeItem("kairo-proxy")}catch(x){}location.reload();return}
   if(act&&act.startsWith("clr-")){
     if(!a.dataset.c){a.dataset.c=1;a.textContent="Tap again to confirm";return}
     if(act==="clr-list"||act==="clr-all"){list=[];saveList();if(tab==="list")render()}
@@ -396,7 +399,7 @@ $("ov").oninput=e=>{if(e.target.id==="sk"){seek(e.target.value/1000*total)}};
 // Titles, tags/genres, covers and chapters come from the official MangaDex API (https://api.mangadex.org).
 // Their rules: credit MangaDex, credit scanlation groups, no ads or paid features, honor takedown requests.
 // MangaDex blocks browser requests from other sites, so requests go through your own small proxy (see Worker code).
-const MANGADEX_PROXY="";   // paste your Worker URL here, e.g. "https://kairo-proxy.yourname.workers.dev"
+let MANGADEX_PROXY="";try{MANGADEX_PROXY=localStorage.getItem("kairo-proxy")||""}catch(e){}   // paste your Worker URL here, e.g. "https://kairo-proxy.yourname.workers.dev"
 const MDQ="&contentRating[]=safe&contentRating[]=suggestive";
 const mdGet=p=>fetch(MANGADEX_PROXY+"?u="+encodeURIComponent(p)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 const mdImg=u=>MANGADEX_PROXY+"?img="+encodeURIComponent(u);
@@ -404,7 +407,7 @@ const coverArt=i=>i[3]&&i[3].cover?`<img src="${esc(i[3].src==="anilist"?i[3].co
 async function loadMD(){
   try{
     const j=await mdGet("/manga?limit=24&originalLanguage[]=ko&availableTranslatedLanguage[]=en&hasAvailableChapters=true&includes[]=cover_art&order[followedCount]=desc"+MDQ);
-    const have=new Set(DATA.manhwa.map(i=>i[0]));
+    DATA.manhwa=DATA.manhwa.filter(i=>i[3]);const have=new Set(DATA.manhwa.map(i=>i[0]));
     j.data.forEach(m=>{
       const a=m.attributes,t=a.title.en||Object.values(a.title)[0];if(!t||have.has(t))return;
       const nm=g=>a.tags.filter(x=>x.attributes.group===g).map(x=>x.attributes.name.en);
