@@ -194,10 +194,10 @@ function render(){
   }
   lk="";m.className="";
   if(!items.length){m.innerHTML=`<div class="empty">Loading titles…</div>`;return}
-  const h=items[0];
+  const h=items[0],rest=items.length>=40?items.slice(20):items;
   m.innerHTML=`<section class="hero" style="background:${grad(hue(h[0]))}"><i aria-hidden="true">${h[0][0]}</i><div class="hi"><h1>${h[0]}</h1><p>${h[2].join(", ")}</p><button class="btn pri" data-t="${h[0]}">${mode==="anime"?"Play":"Read"}</button><button class="btn" data-t="${h[0]}">More info</button></div></section>`
-  +`<div class="rowh">${mode==="anime"?"All anime":"Popular"}</div><div class="rail">${items.map((i,k)=>poster(i,k,mode!=="anime")).join("")}</div>`
-  +genres().map(x=>{const l=items.filter(i=>i[2].includes(x));return l.length<2?"":`<div class="rowh">${x}</div><div class="rail">${l.map(poster).join("")}</div>`}).join("")+((tab==="manhwa"&&MANGADEX_PROXY)||(tab==="anime"&&ANILIST)?`<div style="text-align:center;margin:26px 0"><button class="b2" id="lm">Load more titles</button></div>`:"");
+  +`<div class="rowh">${mode==="anime"?"All anime":"Popular"}</div><div class="rail">${items.slice(0,20).map((i,k)=>poster(i,k,mode!=="anime")).join("")}</div>`
+  +genres().map(x=>{const l=rest.filter(i=>i[2].includes(x)).slice(0,20);return l.length<2?"":`<div class="rowh">${x}</div><div class="rail">${l.map(poster).join("")}</div>`}).join("")+((tab==="manhwa"&&MANGADEX_PROXY)||(tab==="anime"&&ANILIST)?`<div style="text-align:center;margin:26px 0"><button class="b2" id="lm">Load more titles</button></div>`:"");
 }
 function setTab(t){
   tab=t;if(t!=="list")mode=t;f={g:new Set(),f:new Set(),m:false,s:"az"};$("q").value="";
@@ -225,7 +225,10 @@ function epList(){
     const m=cur[3],L=$("list"),rg=$("rg");if(rg)rg.hidden=true;
     if(!m.ch){L.innerHTML=`<div class="mute" style="padding:16px">Loading chapters…</div>`;return}
     if(!m.ch.length){L.innerHTML=`<div class="mute" style="padding:16px">No readable English chapters found.</div>`;return}
-    let a=m.ch.map((c,i)=>i+1);if(desc)a.reverse();
+    const T=m.ch.length,P=Math.ceil(T/100);if(range>P)range=1;
+    const lo=desc?Math.max(1,T-100*range+1):100*(range-1)+1,hi=desc?T-100*(range-1):Math.min(T,100*range);
+    if(rg){rg.hidden=P<2;rg.innerHTML=Array.from({length:P},(_,i)=>{const l=desc?Math.max(1,T-100*(i+1)+1):100*i+1,h=desc?T-100*i:Math.min(T,100*(i+1));return `<option value="${i+1}"${i+1===range?" selected":""}>${esc(m.ch[l-1].n)} – ${esc(m.ch[h-1].n)}</option>`}).join("")}
+    let a=[];for(let k=lo;k<=hi;k++)a.push(k);if(desc)a.reverse();
     L.innerHTML=a.map(k=>{const c=m.ch[k-1];return `<button class="ep" data-n="${k}"><span class="th sq" style="background:${grad(hue(cur[0]),k*9)}"></span><span class="t">Chapter ${esc(c.n)}${c.title?" &middot; "+esc(c.title):""}<small>Scanlated by ${esc(c.group)}</small></span></button>`}).join("");return}
   const an=mode==="anime",ae=an&&cur[3]&&cur[3].eps,size=ae?Math.min(cur[3].eps,100):an?12:20,base=ae?0:an?(season-1)*12:(range-1)*20,h=hue(cur[0]);
   let a=Array.from({length:size},(_,k)=>base+k+1);if(desc)a.reverse();
@@ -320,7 +323,7 @@ $("ov").onclick=e=>{
   const pk=e.target.closest("[data-pk]");if(pk){const k=pk.dataset.pk;pl[k]=k==="speed"?+pk.dataset.pv:pk.dataset.pv;upd()}
   if(id!=="vbk"&&id!=="cv"&&$("vp")&&$("vp").contains(e.target))showUI()
   const b=e.target.closest(".ep");if(b){n=+b.dataset.n;mode==="anime"?(show(true),$("sheet").scrollTo({top:0,behavior:"smooth"})):reader(n)}
-  if(id==="so"){desc=!desc;e.target.textContent=desc?"Newest first":"Oldest first";epList()}
+  if(id==="so"){desc=!desc;range=1;e.target.textContent=desc?"Newest first":"Oldest first";epList()}
   if(id==="rf")reader(1);
   if(id==="ml"){const t=cur[0],i=list.indexOf(t);i>-1?list.splice(i,1):list.push(t);saveList();e.target.innerHTML=list.includes(t)?"&#10003; In My List":"+ My List";if(tab==="list")render()}
 };
@@ -363,7 +366,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches(".cf input"))e.target.nextElementSibling.click()});
 const SEC=[["Account",()=>`<div class="prow">${av(44)}<div><b>${esc(prof.name)}</b><div class="mute">${esc(prof.bio)||"No description yet"}</div></div></div><p class="mute">You're using Kairo on this device. Google sync isn't set up yet, so your list, profile and comments stay in this browser.</p><button class="b2" data-a="prof">Edit profile</button>`],
 ["Manage account",()=>`<p class="mute">These only affect this device. Tap twice to confirm.</p><button class="b2 dng" data-a="clr-list">Clear My List</button><button class="b2 dng" data-a="clr-cm">Delete my comments</button><button class="b2 dng" data-a="clr-prof">Reset profile</button><button class="b2 dng" data-a="clr-all">Delete all my data</button>`],
-["MangaDex",()=>`<p class="mute">Paste your Worker link to load real webtoons, covers and chapters from MangaDex. Leave it empty to use the sample titles.</p><label class="fl2" style="padding:6px 0">Worker link<input id="px" placeholder="https://your-worker.workers.dev" value="${esc(MANGADEX_PROXY)}" autocapitalize="off" autocomplete="off"></label><button class="b2" data-a="px-save">Save and reload</button><button class="b2" data-a="px-clear">Remove</button>`],
+["MangaDex",()=>`<p class="mute">Paste your Worker link to load real webtoons, covers and chapters from MangaDex. Leave it empty to use the sample titles.</p><label class="fl2" style="padding:6px 0">Worker link<input id="px" placeholder="https://your-worker.workers.dev" value="${esc(MANGADEX_PROXY)}" autocapitalize="off" autocomplete="off"></label><button class="b2" data-a="px-save">Save and reload</button><button class="b2" data-a="px-clear">Remove</button><p class="mute" style="margin-top:14px">Chapter image quality (applies to the next chapter you open). Data saver loads much faster.</p><button class="b2" data-a="q-saver">Data saver</button><button class="b2" data-a="q-full">Original</button>`],
 ["Support",()=>`<details><summary>How do I save a title?</summary><p class="mute">Open it and tap + My List. Find it later under the My List tab.</p></details><details><summary>Why are episodes placeholders?</summary><p class="mute">This is a preview. Real videos and chapters haven't been connected yet.</p></details><details><summary>Where is my data stored?</summary><p class="mute">In this browser on this device: your list, profile, comments and player choices.</p></details><p><a class="b2" href="mailto:support@example.com?subject=Kairo%20support">Email support</a></p>`]];
 const setHtml=()=>`<div class="mh"><h2>Settings</h2><button class="cx" data-a="close" aria-label="Close">&times;</button></div>`+SEC.map(([t,f])=>`<button class="srow" data-a="tg">${t}<span>&rsaquo;</span></button><div class="sp" hidden>${f()}</div>`).join("");
 const profHtml=()=>{tmpPic=prof.pic;return `<div class="mh"><h2>Profile</h2><button class="cx" data-a="close" aria-label="Close">&times;</button></div><div class="pe"><span id="pav">${av(84,tmpPic)}</span><div><button class="b2" data-a="pic">Change photo</button><button class="b2" data-a="nopic">Remove</button></div><input type="file" id="pf" accept="image/*" hidden></div><label class="fl2">Name<input id="pn" maxlength="24" value="${esc(prof.name)}"></label><label class="fl2">Description<textarea id="pd" maxlength="120" rows="3" placeholder="Tell people about yourself">${esc(prof.bio)}</textarea></label><div style="padding:14px 16px"><button class="b1" data-a="save" style="width:100%">Save</button></div>`};
@@ -378,6 +381,7 @@ $("md").onclick=e=>{
   if(act==="pic")$("pf").click();
   if(act==="nopic"){tmpPic="";$("pav").innerHTML=av(84,"")}
   if(act==="save"){prof.name=$("pn").value.trim()||"Guest";prof.bio=$("pd").value.trim();prof.pic=tmpPic;sv("kairo-profile",prof);updAv();refreshCm();$("md").classList.remove("on")}
+  if(act==="q-saver"||act==="q-full"){imgQ=act==="q-full"?"full":"saver";try{localStorage.setItem("kairo-q",imgQ)}catch(x){}a.textContent="Saved \u2713";return}
   if(act==="px-save"){try{localStorage.setItem("kairo-proxy",$("px").value.trim().replace(/\/+$/,""))}catch(x){}location.reload();return}
   if(act==="px-clear"){try{localStorage.removeItem("kairo-proxy")}catch(x){}location.reload();return}
   if(act&&act.startsWith("clr-")){
@@ -405,20 +409,20 @@ const MDQ="&contentRating[]=safe&contentRating[]=suggestive";
 const mdGet=p=>fetch(MANGADEX_PROXY+"?u="+encodeURIComponent(p)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 const mdImg=u=>MANGADEX_PROXY+"?img="+encodeURIComponent(u);
 const coverArt=i=>i[3]&&i[3].cover?`<img src="${esc(i[3].src==="anilist"?i[3].cover:mdImg(i[3].cover))}" alt="" loading="lazy">`:art(i[0]);
-let mdOff=0,mdBusy=false,mdClean=false,alPage=1,alBusy=false,st=null;
+const seenMd=new Set();let mdOff=0,mdBusy=false,mdClean=false,alPage=1,alBusy=false,st=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function mdReadable(id){try{const j=await mdGet(`/manga/${id}/feed?translatedLanguage[]=en&limit=1&includeExternalUrl=0`+MDQ);return j.total>0}catch(e){return false}}
 async function mdIngest(j){
-  const have=new Set(DATA.manhwa.map(i=>i[0]));let k=0;
+  let k=0;
   for(const m of j.data){
-    const a=m.attributes,t=a.title.en||Object.values(a.title)[0];if(!t||have.has(t))continue;
+    const a=m.attributes,t=a.title.en||Object.values(a.title)[0];if(!t||seenMd.has(m.id)||DATA.manhwa.some(i=>i[3]&&i[0]===t))continue;seenMd.add(m.id);
     if(!await mdReadable(m.id)){await sleep(220);continue}
     if(!mdClean){DATA.manhwa=DATA.manhwa.filter(i=>i[3]);mdClean=true}
     const nm=g=>a.tags.filter(x=>x.attributes.group===g).map(x=>x.attributes.name.en);
     const tags=[...new Set([...nm("genre"),...nm("theme")])].slice(0,5);
     const cv=m.relationships.find(r=>r.type==="cover_art"),fn=cv&&cv.attributes&&cv.attributes.fileName;
     DATA.manhwa.push([t,"Webtoon",tags.length?tags:["Webtoon"],{src:"mangadex",id:m.id,desc:(a.description.en||"").replace(/\s+/g," "),cover:fn?`https://uploads.mangadex.org/covers/${m.id}/${fn}.256.jpg`:""}]);
-    have.add(t);if(++k%4===0&&tab==="manhwa")render();
+    if(++k%4===0&&tab==="manhwa")render();
     await sleep(220);
   }
   if(tab==="manhwa"){buildFilters();render()}
@@ -431,18 +435,34 @@ async function loadMD(){
 async function mdSearch(q){try{await mdIngest(await mdGet(`/manga?title=${encodeURIComponent(q)}&limit=20&originalLanguage[]=ko&availableTranslatedLanguage[]=en&hasAvailableChapters=true&includes[]=cover_art`+MDQ))}catch(e){}}
 async function mdChapters(c){
   const m=c[3];if(!m||m.ch)return;
+  const all=new Map();
   try{
-    const j=await mdGet(`/manga/${m.id}/feed?translatedLanguage[]=en&order[chapter]=asc&limit=100&includeExternalUrl=0&includes[]=scanlation_group`+MDQ);
-    m.ch=j.data.filter(x=>x.attributes.pages>0).map(x=>{const g=x.relationships.find(r=>r.type==="scanlation_group");return{id:x.id,n:x.attributes.chapter||"?",title:x.attributes.title||"",group:(g&&g.attributes&&g.attributes.name)||"Unknown group"}});
-  }catch(e){m.ch=[]}
+    for(let off=0;off<3000;off+=100){
+      const j=await mdGet(`/manga/${m.id}/feed?translatedLanguage[]=en&order[chapter]=asc&limit=100&offset=${off}&includeExternalUrl=0&includes[]=scanlation_group`+MDQ);
+      j.data.forEach(x=>{
+        const at=x.attributes;if(!(at.pages>0))return;
+        const n=at.chapter||"?",g=x.relationships.find(r=>r.type==="scanlation_group"),prev=all.get(n);
+        if(!prev||at.pages>prev.pages)all.set(n,{id:x.id,n,pages:at.pages,title:at.title||"",group:(g&&g.attributes&&g.attributes.name)||"Unknown group"});
+      });
+      if(off+100>=j.total)break;
+      await sleep(250);
+    }
+  }catch(e){}
+  m.ch=[...all.values()].sort((a,b)=>(parseFloat(a.n)||1e9)-(parseFloat(b.n)||1e9));
   if(cur===c)epList();
 }
+let imgQ="saver";try{imgQ=localStorage.getItem("kairo-q")||"saver"}catch(e){}
+const pgImgs=j=>{const ds=j.chapter.dataSaver&&j.chapter.dataSaver.length,full=imgQ==="full"||!ds,dir=full?"data":"data-saver";return (full?j.chapter.data:j.chapter.dataSaver).map(f=>`${j.baseUrl}/${dir}/${j.chapter.hash}/${f}`)};
+async function prefetchMd(k){const ch=cur[3]&&cur[3].ch;if(!ch||!ch[k-1])return;try{const j=await mdGet(`/at-home/server/${ch[k-1].id}`);pgImgs(j).slice(0,2).forEach(u=>{const i=new Image();i.referrerPolicy="no-referrer";i.src=u})}catch(e){}}
+// chapter pages load straight from MangaDex's image servers (fast); if one is blocked, retry once through the proxy
+document.addEventListener("error",e=>{const t=e.target;if(t.tagName==="IMG"&&t.dataset&&t.dataset.px&&!t.dataset.f){t.dataset.f=1;t.src=t.dataset.px}},true);
 async function chapMd(k){
   const c=cur[3].ch[k-1];
   try{
-    const j=await mdGet(`/at-home/server/${c.id}`),base=j.baseUrl,h=j.chapter.hash;
+    const j=await mdGet(`/at-home/server/${c.id}`),urls=pgImgs(j);
+    prefetchMd(k+1);
     return `<div class="cdiv">Chapter ${esc(c.n)} &middot; Scanlated by ${esc(c.group)} &middot; <a href="https://mangadex.org/chapter/${esc(c.id)}" target="_blank" rel="noopener">MangaDex</a></div>`
-      +j.chapter.data.map(f=>`<img class="pg" loading="lazy" alt="" src="${esc(mdImg(`${base}/data/${h}/${f}`))}">`).join("")+cmBlock(`${cur[0]}|C${k}`,`Comments · Chapter ${esc(c.n)}`);
+      +urls.map((u,i)=>`<img class="pg" ${i<3?"":'loading="lazy" '}decoding="async" referrerpolicy="no-referrer" alt="" src="${esc(u)}" data-px="${esc(mdImg(u))}">`).join("")+cmBlock(`${cur[0]}|C${k}`,`Comments · Chapter ${esc(c.n)}`);
   }catch(e){return `<div class="cdiv">Couldn't load this chapter. Try again later.</div>`}
 }
 // ===== END MANGADEX =====
